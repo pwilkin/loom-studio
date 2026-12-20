@@ -616,11 +616,16 @@ table.results th { background: var(--panel2); color: var(--muted); }
   #projectDialog { padding: 14px; }
 }
 
-#benchArgs label { display:grid; grid-template-columns: minmax(0,1fr) 100px; gap:8px; align-items:center; padding:5px 0; overflow-wrap:anywhere; }
+#benchArgs fieldset { margin:0; padding:5px 0 0; border:0; min-width:0; }
+#benchArgs fieldset + fieldset { margin-top:14px; }
+#benchArgs legend { font:600 12px/1.5 var(--mono); color:var(--data); max-width:100%; overflow-wrap:anywhere; }
+#benchArgs label { display:grid; grid-template-columns: minmax(0,1fr) minmax(105px,42%); gap:8px; align-items:center; padding:4px 0; overflow-wrap:anywhere; }
 #benchArgs small { display:block; color:var(--muted); font-size:11px; }
-#benchArgs input { text-align:right; font-family:var(--mono); }
-#benchArgs input:invalid { border-color:var(--fail, #f18989); }
-#benchStatus { white-space:pre-line; overflow-wrap:anywhere; max-height:130px; overflow:auto; }
+#benchArgs input { text-align:right; font-family:var(--mono); min-width:0; }
+#benchArgs input:invalid { border-color:var(--err); }
+#benchArgs label:has(:invalid) small { color:var(--err); }
+#benchStatus { white-space:pre-line; overflow-wrap:anywhere; }
+#benchStatus button { display:block; width:100%; padding:4px 0; color:var(--err); text-align:left; text-decoration:underline; text-underline-offset:3px; }
 #benchStatus:empty, #benchArgs:empty { display:none; }
 #tab-bench .bench-section { flex:none; }
 #tab-bench select { max-width:100%; }

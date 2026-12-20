@@ -1068,14 +1068,14 @@ async function benchPrepare() {
     });
     if (id!==benchRequest) return;
     state.bench.prepared = res;
-    renderBenchArgs(res);
     const files = [...new Set(Object.values(res.linked.sources))].map(f=>f.split("/").pop());
     const count=(n,label)=>n+" "+label+(n===1?"":"s");
     const detail = count(res.cases.length,"case")+" · "+files.join(", ")+" · "+count(res.linked.helpers.length,"helper");
-    status.textContent = res.issues.length ? res.issues.join("\n") : detail;
-    status.classList.toggle("fail", !!res.issues.length);
+    renderBenchArgs(res, detail);
     $("viewModule").hidden=false;
     $("btnRun").disabled=!!res.issues.length;
+    const invalid=$("benchArgs").querySelector("input:invalid");
+    if (invalid && $("tab-bench").classList.contains("active")) focusBenchInput(invalid);
     setStatus(res.issues.length ? "Review benchmark inputs" : "Prepared "+res.suite,!!res.issues.length);
     refreshHistory();
   } catch (e) {
@@ -1083,17 +1083,49 @@ async function benchPrepare() {
     status.classList.add("fail");
     status.textContent=e.message;
     setStatus("Preparation failed",true);
-  } finally { if (id===benchRequest) $("btnPrepare").disabled=false; }
+  } finally { if (id===benchRequest) updatePrepareButton(); }
 }
 
-function renderBenchArgs(res) {
+function updatePrepareButton() {
+  // A new workload value can resolve missing buffer sizes on the next prepare.
+  $("btnPrepare").disabled=[...$("benchArgs").querySelectorAll("input:invalid")]
+    .some(field=>field.validity.badInput || !field.validity.valueMissing);
+}
+
+function focusBenchInput(field) {
+  field.scrollIntoView({block:"center"});
+  field.focus({preventScroll:true});
+  field.select();
+}
+
+function renderBenchArgs(res, detail) {
   const box = $("benchArgs");
   box.replaceChildren();
-  const shown = new Set();
+  const groups = new Map();
+  const args = new Map();
+  // Overrides are keyed by kernel and argument across all its launch sites.
   for (const a of res.argInfo) {
     const key = a.kernel+"."+a.arg;
-    if (shown.has(key)) continue;
-    shown.add(key);
+    const prior=args.get(key);
+    if (!prior) args.set(key,{...a});
+    else {
+      if (a.source==="default") prior.source="default";
+      if (a.minimum > (prior.minimum || 0)) {
+        prior.minimum=a.minimum;
+        prior.bytes=a.bytes;
+      }
+    }
+  }
+  for (const [key,a] of args) {
+    if (!groups.has(a.kernel)) {
+      const group=document.createElement("fieldset");
+      const legend=document.createElement("legend");
+      const lines=res.cases.filter(c=>c.kernel===a.kernel).map(c=>"L"+c.line);
+      legend.textContent=[a.kernel,...lines].join(" · ");
+      group.append(legend);
+      groups.set(a.kernel,group);
+      box.append(group);
+    }
     const buffer = a.kind==="buffer";
     const row = document.createElement("label");
     row.className="small";
@@ -1101,10 +1133,10 @@ function renderBenchArgs(res) {
     const label=document.createElement("span");
     label.textContent=a.arg+" · "+(buffer ? "bytes" : a.type);
     const hint=document.createElement("small");
-    hint.textContent=a.error || [a.source, buffer && a.access.join("+")].filter(Boolean).join(" · ");
     label.append(hint);
     row.append(label);
-    if (!a.error) {
+    if (a.error) hint.textContent=a.error;
+    else {
       const field=document.createElement("input");
       field.type="number";
       field.className="filter "+(buffer?"bufbytes":"scalparam");
@@ -1112,19 +1144,47 @@ function renderBenchArgs(res) {
       field.setAttribute("aria-label",key);
       if (buffer) field.min=a.minimum || 1;
       field.step=a.type.startsWith("f") ? "any" : "1";
-      field.placeholder=a.source==="default" ? "Required" : "Auto";
-      field.value=a.source==="default" ? "" : buffer ? a.bytes : a.value;
+      field.required=a.source==="default";
+      field.placeholder=field.required ? "Required" : "Auto";
+      field.value=field.required ? "" : buffer ? a.bytes : a.value;
+      const describe=()=>{
+        const source = field.validity.valueMissing ? "Required" :
+          field.validity.rangeUnderflow ? "Minimum "+field.min :
+          !field.validity.valid ? "Invalid number" :
+          !field.value ? "Auto on prepare" : field.value===field.defaultValue ? a.source : "Edited";
+        hint.textContent=[source,buffer && a.access.join("+")].filter(Boolean).join(" · ");
+      };
+      field.defaultValue=field.value;
+      describe();
       field.oninput=()=>{
         const map=buffer ? state.bench.bufferBytes : state.bench.params;
         if (!field.value) delete map[key];
         else map[key]=field.valueAsNumber;
+        describe();
         resetBench(false);
-        $("btnPrepare").disabled=!!box.querySelector(":invalid");
+        showIssues(true);
       };
       row.append(field);
     }
-    box.append(row);
+    groups.get(a.kernel).append(row);
   }
+
+  function showIssues(edited) {
+    const status=$("benchStatus");
+    const invalid=[...box.querySelectorAll("input:invalid")];
+    const other=edited ? [] : res.issues.filter(issue=>!invalid.some(field=>
+      issue.startsWith("Set "+field.dataset.key+" ") || issue.startsWith(field.dataset.key+" needs at least ")));
+    status.classList.toggle("fail",!!(invalid.length || other.length));
+    status.textContent=other.join("\n") || (invalid.length ? "" : edited ? "Prepare again to apply changes." : detail);
+    for (const field of invalid) {
+      const link=document.createElement("button");
+      link.textContent=field.dataset.key+" · "+field.labels[0].querySelector("small").textContent;
+      link.onclick=()=>focusBenchInput(field);
+      status.append(link);
+    }
+    if (edited) updatePrepareButton();
+  }
+  showIssues(false);
 }
 
 async function benchRun() {

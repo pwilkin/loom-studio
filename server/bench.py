@@ -34,7 +34,7 @@ import uuid
 import threading
 from functools import wraps
 
-from ir_parser import Definition, ParsedFile, Statement, kernel_buffer_access
+from ir_parser import Definition, ParsedFile, Statement, kernel_buffer_access, parse_text
 
 LOOM_VENV = os.environ.get("LOOM_VENV",
                            os.path.expanduser("~/loom/.venv"))
@@ -124,9 +124,11 @@ def _buffer_access(pf: ParsedFile, kernel: Definition) -> dict[str, set[str]]:
 
 
 def _resolve_constant(ref: str, def_map: dict[str, int],
-                     stmts: dict[int, Statement], depth: int = 0
+                     stmts: dict[int, Statement], depth: int = 0, known=None
                      ) -> int | float | None:
     """Resolve an SSA ref to a constant value through simple index math."""
+    if known is not None and ref in known:
+        return known[ref]
     if depth > 8:
         return None
     idx = def_map.get(ref)
@@ -141,11 +143,13 @@ def _resolve_constant(ref: str, def_map: dict[str, int],
         if m:
             txt = m.group(0)
             return float(txt) if "." in txt else int(txt)
+    if known is not None and st.op in ("index.cast", "index.assume") and st.operands:
+        return _resolve_constant(st.operands[0], def_map, stmts, depth + 1, known)
     # simple binary ops on constants
     if st.op in ("index.add", "index.sub", "index.mul", "index.div",
                  "index.rem", "index.scale") and len(st.operands) >= 2:
-        a = _resolve_constant(st.operands[0], def_map, stmts, depth + 1)
-        b = _resolve_constant(st.operands[1], def_map, stmts, depth + 1)
+        a = _resolve_constant(st.operands[0], def_map, stmts, depth + 1, known)
+        b = _resolve_constant(st.operands[1], def_map, stmts, depth + 1, known)
         if a is None or b is None:
             return None
         try:
@@ -222,31 +226,78 @@ def _authored(body, project, name, var_dir):
     return _store(var_dir, name, "authored", text, cases, [], meta)
 
 
-def _dense_sizes(kernel, dims, text):
-    # Only infer contiguous, zero-offset views whose extents are all known.
-    aliases = {}
+def _dense_sizes(kernel, dims):
+    """Size the backing buffer through the end of its last known dense view."""
+    # The launch configuration has its own SSA scope. Only use device-body
+    # definitions here, and leave ambiguous names to the caller.
+    aliases, defs, stmts = {}, {}, {}
     for st in kernel.statements:
+        stmts[st.index] = st
+        for result in st.results:
+            defs[result] = st.index if result not in defs else -1
         if st.op == "buffer.assume.noalias":
             aliases.update(zip(st.results, st.operands))
-    zero = set(re.findall(r"%([\w.]+) = index.constant 0 : offset", text))
-    sizes = {}
-    for name, offset, shape, bits in re.findall(
-            r"buffer.view %([\w.]+)\[%([\w.]+)\] : buffer -> "
-            r"view<([\w.%\[\]x]+)x[if](8|16|32|64)>", text):
-        if offset not in zero:
+
+    known = dict(dims)
+    for name, typ in kernel.launch_args:
+        short = name.removesuffix("_arg")
+        if typ == "index" and short in dims:
+            known[name] = dims[short]
+
+    def resolve(name):
+        return _resolve_constant(name, defs, stmts, known=known)
+
+    sizes, unknown = {}, set()
+    for st in kernel.statements:
+        if st.op != "buffer.view" or not st.operands:
+            continue
+        name = aliases.get(st.operands[0], st.operands[0])
+        view = re.fullmatch(r"view<([\w.%\[\]]+)x[if](8|16|32|64)>",
+                            st.extra.get("view_type", ""))
+        if not view:
+            unknown.add(name)
+            continue
+        shape, bits = view.groups()
+        start = resolve(st.extra["offset_ref"])
+        extents = re.findall(r"\[%[\w.]+\]|\d+", shape)
+        if type(start) is not int or start < 0 or "x".join(extents) != shape:
+            unknown.add(name)
             continue
         count = int(bits) // 8
-        extents = re.findall(r"\[%[\w.]+\]|\d+", shape)
-        if "x".join(extents) != shape:
-            continue
         for d in extents:
-            factor = int(d) if d.isdigit() else dims.get(d.strip("[%]").removesuffix("_arg"))
+            factor = int(d) if d.isdigit() else resolve(d[2:-1])
             if type(factor) is not int or factor < 1:
+                unknown.add(name)
                 break
             count *= factor
         else:
-            name = aliases.get(name, name)
-            sizes[name] = max(sizes.get(name, 0), count)
+            sizes[name] = max(sizes.get(name, 0), start + count)
+    return {name: size for name, size in sizes.items() if name not in unknown}
+
+
+def _mv_sizes(kernel, dims, text, pf, bindings):
+    """Check packed weights against the caller and read the output view in the helper."""
+    if not re.fullmatch(r"g_mv_\w+?_k\d+(?:_\w+)?", kernel.name):
+        return {}
+    stride = re.search(r"%row_bytes = index.constant (\d+) : offset", text)
+    if not stride or not all(type(dims.get(d)) is int and dims[d] > 0 for d in ("tokens", "n")):
+        return {}
+    sizes = {}
+    for st in kernel.statements:
+        if st.op != "func.call":
+            continue
+        if st.args[:1] == ["w"] and "index.scale %row, %row_bytes" in text:
+            weight = bindings.get("w")
+            size = dims["n"] * int(stride[1])
+            if (weight and weight.op == "command.parameter"
+                    and weight.extra.get("view_type") == f"view<{size}xi8>"):
+                sizes["w"] = size
+        if st.callee == "g_store_row" and st.args[:3] == ["y", "tokens", "n"]:
+            helper = pf.by_name(st.callee)
+            if helper and helper.workload_args[:3] == [("y", "buffer"), ("tokens", "index"), ("n", "index")]:
+                output = _dense_sizes(helper, dims).get("y")
+                if output:
+                    sizes["y"] = output
     return sizes
 
 
@@ -325,7 +376,16 @@ def prepare(body: dict, cache, var_dir: str, *, paired=False, project=None, link
     for st in selected:
         def resolve(ref):
             value = (resolved_inputs or {}).get(ref)
-            return value if value is not None else _resolve_constant(ref, def_map, stmts)
+            if value is not None:
+                return value
+            origin = stmts.get(def_map.get(ref))
+            if (linked and origin and origin.op == "config.get"
+                    and origin.extra.get("config_name") == "llm.tokens" and "tokens" in body):
+                tokens = body["tokens"]
+                if type(tokens) is not int or not 1 <= tokens <= 8192:
+                    raise ValueError("tokens must be an integer in [1, 8192]")
+                return tokens
+            return _resolve_constant(ref, def_map, stmts)
 
         callee = st.callee or ""
         kernel = kernels.get(callee)
@@ -403,7 +463,12 @@ def prepare(body: dict, cache, var_dir: str, *, paired=False, project=None, link
                                           (multiple and value % int(multiple))):
                     issues.append(f"{callee}.{field} requires {lo}–{hi}" +
                                   (f" in multiples of {multiple}" if multiple else ""))
-        sizes = _dense_sizes(kernel, dims, kernel_text) if linked else {}
+        sizes = _dense_sizes(kernel, dims) if linked else {}
+        if linked:
+            bindings = {arg: stmts.get(def_map.get(ref))
+                        for (arg, typ), ref in zip(launch_args, st.args) if typ == "buffer"}
+            for arg, size in _mv_sizes(kernel, dims, kernel_text, pf, bindings).items():
+                sizes[arg] = max(sizes.get(arg, 0), size)
         for pos, (aname, atype) in enumerate(launch_args):
             key = f"{callee}.{aname}"
             if atype in _SCALAR_TYPES:
@@ -919,10 +984,10 @@ def _comparison_args(body, cmd, launch, kernel, original, source):
             sizes.update(x=rows * k * 2, scales=rows * 8)
         sizes.update(w=n * row_bytes, w2=n * row_bytes, y=n * rows * 4, y2=n * rows * 4)
     else:
-        # Simple dense views with a known zero offset, e.g. g_gdn_norm_gate.
-        # Leave indirect offsets and layouts to the caller.
-        for text in (original, source):
-            for arg, size in _dense_sizes(kernel, dims, text).items():
+        for definition in (kernel, parse_text(source).by_name(kernel.name)):
+            if not definition:
+                raise ValueError("Missing candidate kernel definition")
+            for arg, size in _dense_sizes(definition, dims).items():
                 sizes[arg] = max(size, sizes.get(arg, 0))
 
     buffers = {}
