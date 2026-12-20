@@ -1,0 +1,111 @@
+// Sustained copy reference. One read and one write of 64 MiB each.
+kernel.def @studio_copy() {
+  %one = index.constant 1 : index
+  %groups = index.constant 65536 : index
+  %threads = index.constant 256 : index
+  kernel.launch.config workgroups(%groups, %one, %one) workgroup_size(%threads, %one, %one) : index
+} launch(%src: buffer, %dst: buffer) {
+  %zero = index.constant 0 : offset
+  %threads = index.constant 256 : index
+  %group = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %i = index.madd %group, %threads, %tid : index
+  %a = buffer.view %src[%zero] : buffer -> view<16777216xi32>
+  %b = buffer.view %dst[%zero] : buffer -> view<16777216xi32>
+  %x = view.load %a[%i] : view<16777216xi32> -> i32
+  view.store %x, %b[%i] : i32, view<16777216xi32>
+  kernel.return
+}
+
+check.case public @copy_check {
+  %seed = check.param.seed base(83) count(1) name("seed") : i64
+  %src = check.generate.random.uniform seed(%seed) range(-1000000 to 1000000) : tensor<16777216xi32>
+  %dst = check.generate.fill value(0) : tensor<16777216xi32>
+  kernel.launch @studio_copy(%src, %dst) : (tensor<16777216xi32>, tensor<16777216xi32>)
+  check.expect.equal actual(%dst) expected(%src) : tensor<16777216xi32>
+  check.return
+}
+
+check.benchmark<@copy_check> @copy_rate
+
+// Eight independent FP32 chains with a runtime multiplier. Count only FMAs.
+kernel.def @studio_fma() {
+  %one = index.constant 1 : index
+  %groups = index.constant 256 : index
+  kernel.launch.config workgroups(%groups, %one, %one) workgroup_size(%groups, %one, %one) : index
+} launch(%src: buffer, %dst: buffer) {
+  %zero = index.constant 0 : offset
+  %threads = index.constant 256 : index
+  %group = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %i = index.madd %group, %threads, %tid : index
+  %a = buffer.view %src[%zero] : buffer -> view<65536xf32>
+  %b = buffer.view %dst[%zero] : buffer -> view<65536xf32>
+  %x = view.load %a[%i] : view<65536xf32> -> f32
+  %start = index.constant 0 : index
+  %end = index.constant 512 : index
+  %step = index.constant 1 : index
+  %c1 = scalar.constant 1.0 : f32
+  %c2 = scalar.constant 2.0 : f32
+  %c3 = scalar.constant 3.0 : f32
+  %c4 = scalar.constant 4.0 : f32
+  %c5 = scalar.constant 5.0 : f32
+  %c6 = scalar.constant 6.0 : f32
+  %c7 = scalar.constant 7.0 : f32
+  %c8 = scalar.constant 8.0 : f32
+  %r1, %r2, %r3, %r4, %r5, %r6, %r7, %r8 = scf.for %j = [%start to %end step %step](%v1 = %c1 : f32, %v2 = %c2 : f32, %v3 = %c3 : f32, %v4 = %c4 : f32, %v5 = %c5 : f32, %v6 = %c6 : f32, %v7 = %c7 : f32, %v8 = %c8 : f32) -> (f32, f32, f32, f32, f32, f32, f32, f32) {
+    %next1 = scalar.fmaf %v1, %x, %x : f32
+    %next2 = scalar.fmaf %v2, %x, %x : f32
+    %next3 = scalar.fmaf %v3, %x, %x : f32
+    %next4 = scalar.fmaf %v4, %x, %x : f32
+    %next5 = scalar.fmaf %v5, %x, %x : f32
+    %next6 = scalar.fmaf %v6, %x, %x : f32
+    %next7 = scalar.fmaf %v7, %x, %x : f32
+    %next8 = scalar.fmaf %v8, %x, %x : f32
+    scf.yield %next1, %next2, %next3, %next4, %next5, %next6, %next7, %next8 : f32, f32, f32, f32, f32, f32, f32, f32
+  }
+  %s2 = scalar.addf %r1, %r2 : f32
+  %s3 = scalar.addf %s2, %r3 : f32
+  %s4 = scalar.addf %s3, %r4 : f32
+  %s5 = scalar.addf %s4, %r5 : f32
+  %s6 = scalar.addf %s5, %r6 : f32
+  %s7 = scalar.addf %s6, %r7 : f32
+  %s8 = scalar.addf %s7, %r8 : f32
+  view.store %s8, %b[%i] : f32, view<65536xf32>
+  kernel.return
+}
+
+check.case public @fma_check {
+  %src = check.generate.fill value(1.0) : tensor<65536xf32>
+  %dst = check.generate.fill value(0.0) : tensor<65536xf32>
+  %expected = check.generate.fill value(4132.0) : tensor<65536xf32>
+  kernel.launch @studio_fma(%src, %dst) : (tensor<65536xf32>, tensor<65536xf32>)
+  check.expect.equal actual(%dst) expected(%expected) : tensor<65536xf32>
+  check.return
+}
+
+check.benchmark<@fma_check> @fp32_rate
+
+// One workgroup moving one word, with the workload's submission policy.
+kernel.def @studio_tiny() {
+  %one = index.constant 1 : index
+  kernel.launch.config workgroups(%one, %one, %one) workgroup_size(%one, %one, %one) : index
+} launch(%src: buffer, %dst: buffer) {
+  %zero = index.constant 0 : offset
+  %i = index.constant 0 : index
+  %a = buffer.view %src[%zero] : buffer -> view<1xi32>
+  %b = buffer.view %dst[%zero] : buffer -> view<1xi32>
+  %x = view.load %a[%i] : view<1xi32> -> i32
+  view.store %x, %b[%i] : i32, view<1xi32>
+  kernel.return
+}
+
+check.case public @tiny_check {
+  %src = check.generate.fill value(7) : tensor<1xi32>
+  %dst = check.generate.fill value(0) : tensor<1xi32>
+  kernel.launch @studio_tiny(%src, %dst) : (tensor<1xi32>, tensor<1xi32>)
+  check.expect.equal actual(%dst) expected(%src) : tensor<1xi32>
+  check.return
+}
+
+check.benchmark<@tiny_check> @tiny_time

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loom Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v3M3 20l3-9h16l-3 9z"/></symbol>
+  <symbol id="package" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7zM14 2v6h5M10 12l-2 2 2 2m4-4 2 2-2 2"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/></symbol>
+  <symbol id="assistant" viewBox="0 0 24 24"><path d="M10 3c1 7 2 8 9 9-7 1-8 2-9 9-1-7-2-8-9-9 7-1 8-2 9-9ZM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/></symbol>
+  <symbol id="overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="command" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M6 9q0 3 4 3h5.5"/></symbol>
+  <symbol id="kernel" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><rect x="2" y="9" width="6" height="6" rx="1"/><rect x="16" y="3" width="6" height="6" rx="1"/><rect x="16" y="15" width="6" height="6" rx="1"/><path d="M8 12h4M16 6h-4v12h4"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+  <symbol id="maximize" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
+  <symbol id="inspect" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6M4 14v6h6M10 10l10 4-4 2-2 4z"/></symbol>
+  <symbol id="bench" viewBox="0 0 24 24"><path d="M3 19a10 10 0 1 1 18 0H3ZM12 14l5-6"/><circle cx="12" cy="14" r="1"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+</svg>
+<header id="topbar">
+  <div class="logo">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+      <path d="M3 18 12 4M21 28l8-13M3 27 18 4M14 28 29 5"/>
+      <path d="M7 12l4 6m5-7 4 6m2-4 4 6" stroke="#10161f" stroke-width="7"/>
+      <path d="m5 9 7 11m0-15 13 21m-5-21 7 11"/>
+    </svg>
+    Loom Studio
+  </div>
+  <button class="btn" id="openProject" title="Open project" aria-label="Open project"><svg><use href="#folder"/></svg><span>Open project</span></button>
+  <div class="pickers">
+    <label class="picker"><svg><use href="#package"/></svg><select id="packageSelect" aria-label="Model package"></select><svg><use href="#down"/></svg></label>
+    <span>/</span>
+    <label class="picker"><svg><use href="#file"/></svg><select id="fileSelect" aria-label="Loom file"></select><svg><use href="#down"/></svg></label>
+  </div>
+  <span class="spacer"></span>
+  <button class="icon-btn" id="toggleLeft" aria-controls="sidebar" title="Toggle explorer"><svg><use href="#panel"/></svg></button>
+  <button class="icon-btn" id="toggleRight" aria-controls="rightPanel" title="Toggle details panel"><svg><use href="#panel"/></svg></button>
+  <button class="btn" id="ask"><svg><use href="#assistant"/></svg>Assistant</button>
+</header>
+
+<div id="main">
+  <div id="shade" hidden></div>
+  <aside id="sidebar" aria-label="Explorer">
+    <button id="home"><svg><use href="#overview"/></svg>File overview</button>
+    <section class="side-section">
+      <button class="section-title" aria-expanded="true" aria-controls="commandList"><svg><use href="#down"/></svg>Commands <span id="commandCount" class="count"></span></button>
+      <div id="commandList" class="item-list"></div>
+    </section>
+    <section class="side-section">
+      <button class="section-title" aria-expanded="true" aria-controls="library"><svg><use href="#down"/></svg>Kernel library <span id="kernelCount" class="count"></span></button>
+      <div id="library">
+        <label class="search"><svg><use href="#search"/></svg><input id="kernelFilter" type="search" placeholder="Find a kernel…" aria-label="Find a kernel" class="filter"></label>
+        <div id="kernelList" class="item-list"></div>
+      </div>
+    </section>
+  </aside>
+
+  <main id="canvasWrap">
+    <div id="viewBar">
+      <div id="summaryTabs">
+        <button id="programTab"><svg><use href="#map"/></svg>Program graph</button>
+        <button id="familyTab"><svg><use href="#layers"/></svg>Kernel families</button>
+        <button id="sourceTab"><svg><use href="#code"/></svg>Source</button>
+      </div>
+      <button id="btnBack" class="icon-btn" title="Go back"><svg><use href="#back"/></svg></button>
+      <span id="viewTitle"></span>
+      <span class="spacer"></span>
+      <label id="foldToggle" title="Hide trivial operations"><input type="checkbox" id="foldTrivial" checked>Fold trivial</label>
+      <label id="factorToggle" title="Group repeated operations"><input type="checkbox" id="factorRuns" checked>Factor ×N</label>
+      <input id="nodeFilter" type="search" placeholder="Highlight callee…" aria-label="Highlight callee" class="filter small">
+      <button id="focusMode" class="icon-btn" title="Toggle full canvas"><svg><use href="#maximize"/></svg></button>
+    </div>
+    <nav id="stageBar" aria-label="Kernel views" hidden>
+      <button id="algorithm">Algorithm</button><button id="structure">Structure</button><button id="rawIR">Loom IR</button>
+      <span class="spacer"></span><button id="kernelSweep">Sweep kernel</button><button id="editVariant">Edit variants</button>
+    </nav>
+    <div id="workloadBar" hidden>
+      <label>Tokens <input type="number" min="1" max="2147483647" id="tokens" value="4"></label>
+      <input id="tokenRange" aria-label="Token count" type="range" min="1" max="256" value="4">
+      <span id="counts" class="small"></span><span class="spacer"></span>
+      <button class="btn small" id="dispatchView">Dispatch</button>
+    </div>
+    <div id="canvas">
+      <div id="notice" hidden></div>
+      <svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Program graph"></svg>
+      <div id="summaryOverlay" hidden></div>
+      <div id="sourcePage" hidden></div>
+      <div id="canvasTools">
+        <span id="canvasHint"></span>
+        <div id="zoom">
+          <button id="zoomOut" title="Zoom out">−</button>
+          <button id="zoomValue" title="Reset zoom">100%</button>
+          <button id="zoomIn" title="Zoom in">+</button>
+          <button id="btnFit" title="Fit graph"><svg><use href="#fit"/></svg></button>
+        </div>
+      </div>
+      <section id="workPage" hidden></section>
+      <div id="loading" role="status">Loading packages…</div>
+    </div>
+  </main>
+
+  <aside id="rightPanel" aria-label="Details">
+    <div class="tab-bar">
+      <button class="tab active" data-tab="inspector"><svg><use href="#inspect"/></svg>Inspector</button>
+      <button class="tab" data-tab="bench"><svg><use href="#bench"/></svg>Benchmark<span id="benchCount" aria-live="polite" hidden></span></button>
+      <button class="tab" data-tab="assistant"><svg><use href="#assistant"/></svg>Assistant</button>
+    </div>
+    <div id="tab-inspector" class="tab-page active">
+      <div id="inspector"></div>
+    </div>
+    <div id="tab-bench" class="tab-page">
+      <div class="bench-section">
+        <div class="row"><h3>Selection <span id="selCount" class="count"></span></h3><span class="spacer"></span>
+        <button id="btnClearSel" class="btn small">Clear</button></div>
+        <div id="benchSelection" class="item-list scroll small-list"></div>
+        <button id="openSweep" class="btn"><svg><use href="#bench"/></svg>Workloads &amp; roofline</button>
+        <button id="latestSweep" class="ref" hidden></button>
+      </div>
+      <div class="bench-section">
+        <label for="suiteName"><h3>Suite</h3></label>
+        <input id="suiteName" value="suite1" class="filter">
+        <label for="benchMode">Mode</label>
+        <select id="benchMode">
+          <option id="authoredMode" hidden disabled value="authored">Run benchmarks defined in file</option>
+          <option selected value="capture">Capture reference results</option>
+          <option value="verify">Verify and measure timing</option>
+        </select>
+        <select id="authoredCase" aria-label="Benchmark defined in file" hidden></select>
+        <div class="small muted" id="benchHelp"></div>
+        <div id="benchArgs" class="scroll small-list"></div>
+        <div class="small" role="status" id="benchStatus"></div>
+        <div class="row">
+          <button id="btnPrepare" class="btn primary">1. Prepare module</button>
+          <button id="btnRun" class="btn" disabled>2. Run on GPU</button>
+        </div>
+        <button id="viewModule" class="ref" hidden>View linked source</button>
+      </div>
+      <div class="bench-section">
+        <h3>Results</h3>
+        <div id="benchResults" class="muted">No runs yet.</div>
+      </div>
+      <div class="bench-section">
+        <h3>History</h3>
+        <div id="benchHistory" class="item-list scroll small-list"></div>
+      </div>
+    </div>
+    <div id="tab-assistant" class="tab-page">
+      <div class="client-card">
+        <div class="row"><strong id="clientStatus" role="status">Checking connection…</strong>
+          <span class="spacer"></span><button class="ref" id="unpair" hidden>Unpair</button>
+        </div>
+        <select id="clientSelect" aria-label="MCP client" hidden></select>
+        <div id="clientHelp" class="muted small"></div>
+        <form id="pairBox" hidden>
+          <div class="row"><input class="filter" id="pairCode" aria-label="Pairing code" placeholder="Pairing code" autocomplete="off" required>
+          <button class="btn small">Pair</button></div>
+          <label class="small"><input type="checkbox" id="rememberPair"> Remember this browser for 7 days</label>
+          <div class="small fail" id="pairError" role="alert"></div>
+        </form>
+      </div>
+      <details id="mcpSetup" hidden><summary>Connect an MCP client</summary>
+        <div id="mcpInfo" class="small"></div>
+        <button class="btn small" id="copyMcp">Show stdio configuration</button>
+      </details>
+      <div id="chatLog" role="log">
+        <div id="chatIntro"><svg><use href="#assistant"/></svg><h2>Ask about this program</h2>
+          <p class="muted">Ask about the selected code, launch conditions or measured variants.</p>
+          <button class="btn">What does this command do?</button>
+          <button class="btn">Explain the selected code.</button>
+          <button class="btn">Why does this variant run?</button>
+        </div>
+      </div>
+      <div class="row small" id="chatActions">
+        <label><input id="attachSelection" type="checkbox" checked> Include selection</label>
+        <button id="inspectContext" class="ref">Preview</button>
+        <span class="spacer"></span><button id="clearChat" class="ref" hidden>Clear</button>
+      </div>
+      <div class="chat-input-row">
+        <textarea id="chatInput" maxlength="8000" placeholder="Ask a question…" aria-label="Message" rows="3"></textarea>
+        <div class="row"><div class="muted small" id="chatHint"></div><span class="spacer"></span>
+          <button id="btnCancel" class="btn" hidden>Cancel</button>
+          <button id="btnSend" class="btn primary" disabled>Send</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+<footer><span id="status" role="status">Loading</span><span class="spacer"></span><span id="fileStats"></span></footer>
+<dialog id="projectDialog" aria-labelledby="projectTitle">
+  <div class="row"><h2 id="projectTitle">Open project</h2><span class="spacer"></span><button class="btn small" id="closeProject">Close</button></div>
+  <div class="row project-tabs">
+    <button id="recentTab" aria-pressed="true">Projects</button>
+    <button id="browseTab" aria-pressed="false">Browse folders</button>
+  </div>
+  <input type="search" class="filter" id="projectSearch" placeholder="Find a project by name or path" aria-label="Find a project">
+  <form id="folderForm" class="row" hidden>
+    <button type="button" class="icon-btn" id="folderUp" title="Parent folder" aria-label="Parent folder"><svg><use href="#back"/></svg></button>
+    <input id="folderPath" class="filter" aria-label="Folder on the Studio host" placeholder="Folder on the Studio host">
+    <button class="btn">Go</button>
+  </form>
+  <div id="projectRows"></div>
+  <div id="projectMessage" role="status" class="muted small"></div>
+  <div id="projectActions" class="row" hidden>
+    <span id="folderName"></span><span class="spacer"></span><button class="btn primary" id="openFolder">Open folder</button>
+  </div>
+</dialog>
+<dialog id="sweep">
+  <div class="row"><h2>Workloads &amp; roofline</h2><span class="spacer"></span>
+    <select id="sweepHistory" aria-label="Saved workload sweeps"></select>
+    <button class="btn" id="sweepClose">Close</button></div>
+  <div id="sweepSetup">
+    <p id="sweepAbout"></p>
+    <label id="targetLabel">Sweep target<select id="sweepTarget"></select></label>
+    <fieldset id="sweepFields">
+      <label>Name<input class="filter" id="sweepName" maxlength="100"></label>
+      <label>Batch size<input class="filter" id="sweepBatch" type="number" value="32" min="1" max="64" required></label>
+      <label id="axisLabel">Vary<select id="sweepAxis"><option value="">Tokens</option></select></label>
+      <label id="valuesLabel">Values<input id="sweepValues" class="filter" value="1, 4, 16, 64, 256, 1024"></label>
+      <div id="sweepInputs"></div>
+      <label id="workNote">Work assumptions (optional)<input class="filter" id="sweepNote" maxlength="500" placeholder="How did you count bytes and FLOPs?"></label>
+      <label id="isolateLabel"><input type="checkbox" id="sweepIsolate"> Test unresolved branches in isolation</label>
+    </fieldset>
+    <div class="row"><button id="sweepPlan" class="btn primary">Prepare sweep</button>
+      <span class="muted small">CPU only · Review workload sizes before running</span></div>
+  </div>
+  <div id="sweepStatus" role="status"></div>
+  <div id="sweepView"></div>
+</dialog>
+<dialog id="modal">
+  <div class="row"><strong id="modalTitle"></strong><span class="spacer"></span><button id="modalClose" class="btn">Close</button></div>
+  <pre id="modalBody"></pre>
+</dialog>
+<script src="/static/graph.js"></script>
+<script src="/static/workspace.js"></script>
+<script src="/static/assistant.js"></script>
+<script src="/static/projects.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/roofline.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+{
+  "model": {"name": "Pulse · Signal processor", "id": "studio/pulse"},
+  "programs": {"pulse": {"inputs": ["pulse.loom"]}}
+}

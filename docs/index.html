@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loom Studio · Field guide</title>
+<meta name="description" content="Install Loom Studio and follow a token through Pulse. Explore a command graph, edit a kernel and plan a workload sweep.">
+<link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script>
+</head>
+<body id="top">
+<header><div class="wrap">
+  <a class="brand" href="#top">
+    <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#60e1c4" stroke-width="4" stroke-linecap="round">
+      <path d="M3 18 12 4M21 28l8-13M3 27 18 4M14 28 29 5"/>
+      <path d="M7 12l4 6m5-7 4 6m2-4 4 6" stroke="#10161f" stroke-width="7"/>
+      <path d="m5 9 7 11m0-15 13 21m-5-21 7 11"/>
+    </svg>Loom Studio
+  </a>
+  <span class="tag">Field guide</span>
+  <a class="repo" href="https://github.com/pwilkin/loom-studio">GitHub ↗</a>
+</div></header>
+<main>
+<div class="hero"><div class="wrap">
+  <div>
+    <div class="eyebrow">01 — 06 &nbsp; / &nbsp; Hands-on tutorial</div>
+    <h1>Follow a token<br>through <em>Pulse.</em></h1>
+    <p>Four kernels. Three launches per workload. Find out which one Studio skips, inspect its code and plan a benchmark.</p>
+    <a class="cta" href="#install">Install Studio <span>↓</span></a>
+  </div>
+  <div class="demo">
+    <div class="toolbar"><span>pulse.loom</span><div role="group" aria-label="Example workload">
+      <button data-tokens="1" aria-pressed="false">1 token</button>
+      <button data-tokens="4" aria-pressed="true">4 tokens</button>
+    </div></div>
+    <svg class="flow" viewBox="0 0 500 190" role="img" aria-label="Gain feeds either square_single or square_batch, then mix">
+      <g class="single">
+        <path d="M104 95 C154 95 120 44 175 44 M325 44 C380 44 346 95 396 95"/>
+        <rect x="175" y="21" width="150" height="46" rx="8"/><text x="250" y="44">square_single</text>
+      </g>
+      <g class="batch">
+        <path d="M104 95 C154 95 120 146 175 146 M325 146 C380 146 346 95 396 95"/>
+        <rect x="175" y="123" width="150" height="46" rx="8"/><text x="250" y="146">square_batch</text>
+      </g>
+      <rect x="13" y="72" width="91" height="46" rx="8"/><text x="58" y="95">gain</text>
+      <rect x="396" y="72" width="91" height="46" rx="8"/><text x="442" y="95">mix</text>
+      <circle cx="104" cy="95" r="4"/><circle cx="396" cy="95" r="4"/>
+    </svg>
+    <p class="readout" aria-live="polite">4 rows × 256 samples → square_batch</p>
+  </div>
+</div></div>
+<div class="wrap book">
+<nav aria-label="Chapters">
+  <div class="eyebrow">In this guide</div>
+  <a href="#install">Install</a>
+  <a href="#project">Open Pulse</a>
+  <a href="#dispatch">Trace a launch</a>
+  <a href="#variant">Edit a variant</a>
+  <a href="#sweep">Plan a sweep</a>
+  <a href="#assistant">Connect an assistant</a>
+</nav>
+<article>
+<section id="install">
+  <h2>Install Loom Studio</h2>
+  <p>On Linux, use Python 3.11 or newer, Bash, Git, GNU coreutils and <code>setsid</code> from util-linux. The viewer and editor run locally without a GPU, SDK or model weights.</p>
+  <div class="terminal"><div>Terminal <button id="copy">Copy commands</button></div><pre><code>git clone https://github.com/pwilkin/loom-studio.git
+cd loom-studio
+./install.sh
+~/.local/bin/loom-studio</code></pre></div>
+  <p>Open <a href="http://127.0.0.1:8090/?project=studio%2Fpulse">Pulse on this computer ↗</a>. GitHub Pages hosts this guide. The command above starts the app on your own machine.</p>
+  <details><summary>Ports, upgrades and data</summary>
+    <p>Use <code>~/.local/bin/loom-studio stop</code> to stop the server. To use different ports, run <code>LOOM_STUDIO_MCP_PORT=8767 ~/.local/bin/loom-studio start 8091</code> and open <code>http://127.0.0.1:8091/</code>.</p>
+    <p>To upgrade, stop Studio, run <code>git pull --ff-only</code> in the checkout and rerun <code>./install.sh</code>. The default installer keeps local data in <code>~/.local/share/loom-studio/var</code>. Pass <code>--prefix DIR</code> for a different install location.</p>
+    <p>Use loopback for editing. Binding the web app to <code>0.0.0.0</code> lets anyone who can reach it read shared programs and start legacy benchmarks. The web app has no login.</p>
+  </details>
+</section>
+<section id="project">
+  <h2>Read the program map</h2>
+  <p>Choose <strong>Open project</strong> and search for <strong>Pulse</strong>. The bundled <code>pulse.loom</code> has one command. Its four outgoing lines show every kernel it can call.</p>
+  <figure><a href="images/overview.png"><img src="images/overview.png" width="1360" height="800" alt="Pulse file overview. The purple pulse command connects to four blue kernel cards."></a><figcaption>The explorer lists definitions. The inspector shows the selected command and its source.</figcaption></figure>
+  <p>Each token supplies 256 samples. <code>gain</code> halves each sample. One of two kernels squares the result, then <code>mix</code> adds the original sample back. For an input of 6, the output is 6 + 3² = 15.</p>
+  <aside><strong>Bring your own program</strong>On localhost, choose <strong>Open project → Browse folders</strong>. Select a directory with <code>model.json</code> or Loom files and click <strong>Share and open</strong>. Everyone who can reach this Studio instance can read the folder’s Loom sources.</aside>
+</section>
+<section id="dispatch">
+  <h2>Which kernel runs?</h2>
+  <p>Click <strong>Open command graph → Dispatch</strong>. Set <strong>Tokens</strong> to 1, then back to 4. Both cases have three active launches. Watch the two middle rows swap places in the active set.</p>
+  <figure><a href="images/dispatch.png"><img loading="lazy" src="images/dispatch.png" width="1360" height="800" alt="Dispatch at four tokens. square_single is inactive because llm.tokens is not one."></a><figcaption>At four tokens, the condition on line 9 is false. Studio predicts the branch on line 12.</figcaption></figure>
+  <p>Click <strong>L12</strong>. The graph highlights <code>square_batch</code>. Follow the arrows from <code>gain</code> to <code>mix</code>. The dashed box groups alternatives. The inspector names the buffers each launch reads and writes.</p>
+  <figure><a href="images/graph.png"><img loading="lazy" src="images/graph.png" width="1360" height="800" alt="Command graph with two square kernels in a select group between gain and mix."></a><figcaption>Shift-click a launch to add it to Benchmark. Shift-click again to remove it.</figcaption></figure>
+  <p>Dispatch evaluates the conditions it can resolve from the source and your inputs. <strong>Unknown</strong> means a condition still needs a value. A runtime trace may be necessary to find out which branch ran.</p>
+</section>
+<section id="variant">
+  <h2>Try a source edit</h2>
+  <p>Click <strong>Open kernel @square_batch</strong>. Choose <strong>Structure</strong>. Use <strong>Toggle full canvas</strong> at the top, then <strong>Fit graph</strong> in the lower right. Follow the row and lane IDs to the calculation <code>row × 256 + lane</code>. That index selects the sample to load, square and store.</p>
+  <figure><a href="images/kernel.png"><img loading="lazy" src="images/kernel.png" width="1360" height="800" alt="Device instructions and the values connecting them in the square_batch kernel."></a><figcaption>Switch to Algorithm to see grouped operations, or Loom IR to read the definition.</figcaption></figure>
+  <ol>
+    <li>Choose <strong>Edit variants → Edit Loom source</strong>. Pulse is handwritten. The <strong>unknown</strong> badge here means Studio found no matching generator.</li>
+    <li>Rename both occurrences of <code>%lane</code> to <code>%column</code>. Keep the kernel name and arguments unchanged.</li>
+    <li>Enter <strong>Name the column</strong> and click <strong>Preview diff</strong>. Check the two changed lines. <strong>Save variant</strong> keeps a separate version and leaves the original intact.</li>
+  </ol>
+  <figure><a href="images/editor.png"><img loading="lazy" src="images/editor.png" width="1360" height="800" alt="The variant editor previews the renamed column variable before saving."></a><figcaption>A preview checks the structure. Use a correctness check before relying on a changed kernel.</figcaption></figure>
+  <p>For a generated kernel, inspect the recipe and original parameters first. If Studio can reproduce the definition, try changing one parameter. Review the diff for existing edits before saving.</p>
+</section>
+<section id="sweep">
+  <h2>Plan a workload sweep</h2>
+  <p>Preparation uses <code>loom-link</code> on the CPU. Set <code>LOOM_VENV</code> to the Loom SDK environment before starting Studio if it lives outside <code>~/loom/.venv</code>. GPU runs also need <code>loom-test</code>, <code>loom-benchmark</code> and a systemd user session.</p>
+  <ol>
+    <li>Click <strong>Sweep kernel</strong>. Check that the target is <strong>pulse.loom · pulse · L12</strong>. This measures the original definition. For multiple callers, select the file, command and line you want.</li>
+    <li>Set <strong>Vary</strong> to <strong>Tokens</strong>, enter <code>1, 4, 16, 64</code> and click <strong>Prepare sweep</strong>. The first row skips this kernel because the single-token path runs instead.</li>
+    <li>Review the work counts. Pulse reserves space for 1,024 rows, but <code>square_batch</code> touches only the requested rows. Replace the full-buffer estimates with the logical byte counts below.</li>
+  </ol>
+  <div class="calc">
+    <label for="rows">Rows in square_batch <output id="rowCount" for="rows">4</output></label>
+    <input id="rows" type="range" min="1" max="10" value="2" aria-valuetext="4 rows">
+    <div aria-live="polite"><span>Bytes per launch <b id="bytes">8,192</b></span><span>FP32 FLOPs <b id="flops">1,024</b></span></div>
+    <small>Each sample needs a 4-byte read, a 4-byte write and one multiply.</small>
+  </div>
+  <figure><a href="images/sweep.png"><img loading="lazy" src="images/sweep.png" width="1360" height="1000" alt="CPU preparation with one skipped row and logical work counts for four, sixteen and sixty-four tokens."></a><figcaption>Prepared workloads with manual work counts. No GPU measurements yet.</figcaption></figure>
+  <p>When you have exclusive access to the GPU, choose <strong>Calibrate &amp; run on GPU</strong>. Compare median time (p50) with the reference time for the same workload. Studio uses the slowest of the copy, compute and small-dispatch estimates. A 2× ratio means the measured time was twice the estimate. Cache reuse, timing variation and incomplete work counts can all change that ratio.</p>
+  <details><summary>Why is Prepare sweep disabled?</summary><p>Choose a launch under <strong>Sweep target</strong>. You can also inspect one in the graph or check several in <strong>Dispatch</strong>, then open <strong>Benchmark → Workloads &amp; roofline</strong>. If a command has no direct kernel launches, open its child command first.</p></details>
+</section>
+<section id="assistant">
+  <h2>Ask about your selection</h2>
+  <p>Open <strong>Assistant</strong> on localhost. Use <strong>Show stdio configuration</strong> to configure your MCP client, or connect it to the authenticated loopback endpoint at <code>http://127.0.0.1:8766/mcp</code>. Follow the <a href="https://github.com/pwilkin/loom-studio/blob/main/MCP.md">pairing instructions ↗</a> to start the client listener.</p>
+  <p>Select the client and choose <strong>Preview</strong> to check which source and workload details it will receive. With line 12 selected, try asking this question.</p>
+  <blockquote>Why does square_batch disappear at one token, and what happens to the power buffer that mix reads?</blockquote>
+  <p>Both square kernels write the same <code>power</code> buffer. The producer changes, while <code>mix</code> keeps reading that buffer. Check the answer against the source at lines 10, 12 and 14.</p>
+</section>
+<footer><a href="#top">↑ Back to top</a><a href="https://github.com/pwilkin/loom-studio/blob/main/README.md">Reference manual ↗</a></footer>
+</article>
+</div>
+</main>
+<dialog aria-label="Screenshot viewer"><button autofocus>Close ×</button><img alt=""></dialog>
+</body></html>

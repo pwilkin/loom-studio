@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+if [[ -f .studio-install ]]; then
+  export LOOM_STUDIO_VAR="${LOOM_STUDIO_VAR:-$(dirname "$PWD")/var}"
+fi
+case "${1:-}" in
+  stop) exec ./stop.sh ;;
+  start) shift ;;
+  -h|--help|help)
+    echo "Usage: loom-studio [start [PORT [HOST]] | stop]"
+    echo "Defaults to 127.0.0.1:8090. The optional MCP bridge listens on loopback."
+    exit 0 ;;
+  *) if [[ $# -gt 0 ]]; then echo "Use loom-studio --help for usage." >&2; exit 2; fi ;;
+esac
+exec ./run.sh "$@"

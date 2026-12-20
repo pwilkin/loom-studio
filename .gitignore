@@ -1,0 +1,12 @@
+var/
+__pycache__/
+*.pyc
+.synagent/
+.venv/
+.env
+.env.*
+*.log
+*.pid
+*.gguf
+*.npy
+.DS_Store
